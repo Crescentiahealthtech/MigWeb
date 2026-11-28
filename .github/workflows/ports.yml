@@ -1,0 +1,36 @@
+# Sends each merged PR to the port tracker in the admin app
+# (admin.crescentiahealthtech.com/ports). The PR description's Module, Type,
+# Port, Port ID and Summary lines (.github/pull_request_template.md) decide
+# what it records: a new row, rows marked done for this clinic, or nothing.
+#
+# Needs the PORTS_KEY secret (the admin app's PORTS_KEY Worker secret), best
+# set once for the whole organisation: GitHub → Crescentiahealthtech →
+# Settings → Secrets and variables → Actions → New organization secret.
+# Without it this does nothing and never fails a PR.
+name: Port tracker
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  record:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send the merged PR to the port tracker
+        env:
+          PORTS_KEY: ${{ secrets.PORTS_KEY }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          URL: ${{ github.event.pull_request.html_url }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if [ -z "$PORTS_KEY" ]; then echo "PORTS_KEY secret not set: nothing sent."; exit 0; fi
+          jq -n --arg repo "$REPO" --argjson number "$NUMBER" --arg url "$URL" --arg title "$TITLE" --arg body "$BODY" \
+            '{repo: $repo, number: $number, url: $url, title: $title, body: $body}' |
+          curl -sS --max-time 30 -X POST https://admin.crescentiahealthtech.com/api/ports/github \
+            -H "Content-Type: application/json" -H "X-Ports-Key: $PORTS_KEY" --data-binary @- || echo "Could not reach the admin app (the PR is not affected)."
