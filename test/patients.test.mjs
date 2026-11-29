@@ -74,7 +74,7 @@ const env = (more = {}) => ({ APP_EXEC_URL: EXEC, SUPABASE_URL: 'https://x.supab
   ASSETS: { fetch: () => new Response('asset') }, ...more });
 const ctx = { waitUntil() {} };
 const call = async (fn, args, e = env()) => {
-  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', body: JSON.stringify({ fn, args }) }), e, ctx);
+  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn, args }) }), e, ctx);
   return { source: r.headers.get('x-cresrx-source'), v: (await r.json()).v };
 };
 

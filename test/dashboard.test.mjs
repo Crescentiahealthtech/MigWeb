@@ -54,7 +54,7 @@ function network({ age = 5000, stored = true, claim = true } = {}) {
 const env = (more = {}) => ({ APP_EXEC_URL: EXEC, SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_x',
   ASSETS: { fetch: () => new Response('asset') }, ...more });
 const call = async (args, ctx, e = env()) => {
-  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', body: JSON.stringify({ fn: 'getDashboardData', args }) }), e, ctx);
+  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fn: 'getDashboardData', args }) }), e, ctx);
   return { source: r.headers.get('x-cresrx-source'), age: r.headers.get('x-cresrx-age'), v: (await r.json()).v };
 };
 
@@ -110,7 +110,7 @@ test('Apps Script answers when there is no copy, the copy is from an earlier day
   let r = await call(['admin', true, 'FIN'], ctx);
   assert.equal(r.source, 'apps-script');
   ({ ctx, log, settle } = network({ age: 2 * 86400000 }));
-  const res = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST',
+  const res = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ fn: 'getDashboardData', args: ['admin', false, 'FIN'] }) }), env(), ctx);
   assert.equal(res.headers.get('x-cresrx-source'), 'apps-script');
   assert.equal(res.headers.get('x-cresrx-why'), 'the stored copy is from an earlier day');
