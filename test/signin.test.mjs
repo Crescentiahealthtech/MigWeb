@@ -109,7 +109,7 @@ function network({ stored = {}, snapshots = {}, edge = {} } = {}) {
 const env = (more = {}) => ({ APP_EXEC_URL: EXEC, SUPABASE_URL: 'https://x.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_x',
   ASSETS: { fetch: () => new Response('asset') }, ...more });
 async function call(fn, args, ctx, { headers = {}, e = env() } = {}) {
-  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', headers,
+  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ fn, args }) }), e, ctx);
   return { source: r.headers.get('x-cresrx-source'), why: r.headers.get('x-cresrx-why'), age: r.headers.get('x-cresrx-age'), v: (await r.json()).v };
 }

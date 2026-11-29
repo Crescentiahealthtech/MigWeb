@@ -30,12 +30,11 @@
 import { verifyFirebaseToken } from './auth.js';
 import { ledgerQueries, buildLedger, doctorsFrom, staffFromUsers, resolveScope, dayKey, todayIST } from './ledger.js';
 import { parseLabReport } from './labparse.js';
-import { rpc as appRpc, shell, notSetUp, hasApp, migrationStatus } from './app.js';
+import { rpc as appRpc, shell, notSetUp, hasApp, migrationStatus, secure } from './app.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
-  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store',
-             'x-content-type-options': 'nosniff' }
+  headers: secure({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
 });
 
 async function rpc(env, fn, p, raw) {
@@ -112,7 +111,7 @@ export default {
         const t0 = Date.now();
         let supabase = 'not configured';
         if (env.SUPABASE_SECRET_KEY) {
-          try { await rpc(env, 'mirror_query', { queries: [] }); supabase = 'ok'; } catch (e) { supabase = e.message; }
+          try { await rpc(env, 'mirror_query', { queries: [] }); supabase = 'ok'; } catch (e) { supabase = 'unreachable'; console.error('health:', e && e.message); }
         }
         return json({ ok: true, supabase, app: hasApp(env) ? 'set' : 'APP_EXEC_URL not set',
                       edgeLedger: String(env.EDGE_LEDGER || '').toLowerCase() === 'off' ? 'off' : 'on', ms: Date.now() - t0 });

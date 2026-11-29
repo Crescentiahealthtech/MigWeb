@@ -147,7 +147,7 @@ test('a passed-through call goes byte for byte, and its answer comes back unread
   };
   // A body JSON.parse would choke on still goes through: nothing here parses it.
   const odd = '{"fn":"saveBigThing","args":[' + '1,'.repeat(50000) + '1]} ';
-  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', body: odd }), env(), ctx);
+  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: odd }), env(), ctx);
   assert.equal(new TextDecoder().decode(sent[0]), odd);
   assert.equal((await r.text()).length, 200000 + 18);
   assert.equal(r.headers.get('x-cresrx-source'), 'apps-script');
@@ -216,7 +216,7 @@ test('Google\'s sign-in page just after a deploy: the call is tried once more; a
     return n === 1 ? new Response('<html><head><title>Sign in - Google Accounts</title></head><a href="https://accounts.google.com/ServiceLogin">x</a></html>', { headers: { 'content-type': 'text/html' } })
                    : Response.json({ ok: true, v: 'saved' });
   };
-  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', body: '{"fn":"saveSomething","args":[]}' }), env(), ctx);
+  const r = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"fn":"saveSomething","args":[]}' }), env(), ctx);
   assert.equal(n, 2);
   assert.deepEqual(await r.json(), { ok: true, v: 'saved' });
   n = 0;
@@ -225,7 +225,7 @@ test('Google\'s sign-in page just after a deploy: the call is tried once more; a
     n++;
     return new Response('<html><title>Error</title>Exceeded maximum execution time <a href="https://accounts.google.com/">help</a></html>', { status: 500, headers: { 'content-type': 'text/html' } });
   };
-  const r2 = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', body: '{"fn":"saveSomething","args":[]}' }), env(), ctx);
+  const r2 = await worker.fetch(new Request('https://migweb.example/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"fn":"saveSomething","args":[]}' }), env(), ctx);
   assert.equal(n, 1, 'an error page is not retried: the save may have run');
   assert.equal(r2.status, 502);
 });

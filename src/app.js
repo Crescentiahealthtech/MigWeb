@@ -277,10 +277,17 @@ export async function rpc(request, env, ctx, supabase) {
 }
 
 async function rpcCall(request, env, ctx, supabase) {
+  setProxyKey(env);
   if (request.method !== 'POST') return json({ ok: false, e: 'Method not allowed.' }, 405);
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
   if (origin && origin !== url.origin) return json({ ok: false, e: 'Not allowed from another site.' }, 403);
+  // A browser on another site that sends no Origin still says where it came
+  // from (Sec-Fetch-Site); and the page always posts JSON, which another site
+  // cannot send without a CORS preflight this Worker never answers.
+  const site = request.headers.get('Sec-Fetch-Site');
+  if (site && site !== 'same-origin' && site !== 'none') return json({ ok: false, e: 'Not allowed from another site.' }, 403);
+  if (!/^application\/json\b/i.test(request.headers.get('Content-Type') || '')) return json({ ok: false, e: 'Unsupported request.' }, 415);
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > MAX_RPC_BYTES) return json({ ok: false, e: 'That request is too large.' }, 413);
   // THE CPU BUDGET. On Cloudflare's free plan a request may use 10 ms of
@@ -386,21 +393,31 @@ async function flushSoon(env, spec) {
  * (doPost "drain", sbDrainEdgeWrites_), on a call of its own after the
  * save's answer has gone: the build check, carrying the drain.
  */
-const DRAIN_CARRIER = new TextEncoder().encode('{"fn":"getAppBuild","args":[],"drain":true}');
+const DRAIN_CARRIER = new TextEncoder().encode('{"fn":"getAppBuild","args":[]}');
 async function drainSoon(env) {
   try {
     if (await gasPaused()) return;   // they wait in Supabase; the tick, or the next drain, writes them
-    const r = await gasFetch(execUrl(env), { method: 'POST', body: DRAIN_CARRIER, headers: { 'Content-Type': 'application/json' }, redirect: 'follow' });
+    const r = await gasFetch(execUrl(env), { method: 'POST', body: withDrain(DRAIN_CARRIER), headers: { 'Content-Type': 'application/json' }, redirect: 'follow' });
     if (r.body) await r.body.cancel();
   } catch (e) { /* the every-minute tick writes them */ }
 }
+
+/**
+ * PROXY_KEY (a secret, the same value as Apps Script's Script Property
+ * CRESC_PROXY_KEY): sent with every flush and drain, so doPost carries them
+ * out only for this Worker: one a browser put in its own body carries no
+ * key, and is ignored (Web_Proxy.gs). Set by the request (setProxyKey) from env.
+ */
+let PROXY_KEY = '';
+export function setProxyKey(env) { PROXY_KEY = String((env && env.PROXY_KEY) || ''); }
+const pxField = () => (PROXY_KEY ? ',"px":' + JSON.stringify(PROXY_KEY) : '');
 
 /** The same body with "drain": true added before its closing brace, without parsing it. */
 export function withDrain(bytes) {
   let end = bytes.length - 1;
   while (end >= 0 && bytes[end] !== 0x7d) end--;
   if (end < 0) return bytes;
-  const tail = new TextEncoder().encode(',"drain":true}');
+  const tail = new TextEncoder().encode(',"drain":true' + pxField() + '}');
   const out = new Uint8Array(end + tail.length);
   out.set(bytes.subarray(0, end), 0);
   out.set(tail, end);
@@ -428,7 +445,7 @@ export function withFlush(bytes, spec) {
   if (end < 0) return bytes;
   const sheets = Array.isArray(spec) ? spec : spec.sheets;
   const opts = Array.isArray(spec) ? null : { window: spec.window, watch: spec.watch === true };
-  const tail = new TextEncoder().encode(',"flush":' + JSON.stringify(sheets) + (opts ? ',"flushOpts":' + JSON.stringify(opts) : '') + '}');
+  const tail = new TextEncoder().encode(',"flush":' + JSON.stringify(sheets) + (opts ? ',"flushOpts":' + JSON.stringify(opts) : '') + pxField() + '}');
   const out = new Uint8Array(end + tail.length);
   out.set(bytes.subarray(0, end), 0);
   out.set(tail, end);
@@ -1116,7 +1133,15 @@ export function secure(h) {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'X-Robots-Tag': 'noindex, nofollow',
-    'Permissions-Policy': 'geolocation=(), payment=()'
+    'Permissions-Policy': 'geolocation=(), payment=(), usb=(), microphone=()',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'X-Frame-Options': 'DENY',
+    // Not a script allow-list (the Apps Script page is inline script
+    // throughout): framing, <base> and plugins, which break nothing.
+    'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+    // Google sign-in opens a pop-up that must be able to answer this page.
+    'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+    'Cross-Origin-Resource-Policy': 'same-origin'
   }, h);
 }
 export function text(body, status, type, cacheControl) {

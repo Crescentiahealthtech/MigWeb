@@ -272,7 +272,7 @@ export function buildLedger({ appointments, patients, doctors, scope, dateKey })
   const patMap = {};
   for (const row of P.rows) {
     const pd = row.disp;
-    patMap[dcUpper(pd[0])] = { age: dcStr(pd[3]), sex: dcStr(pd[4]), sal: dcStr(pd[11]) };
+    patMap[dcUpper(pd[0])] = { age: dcStr(pd[3]), sex: dcStr(pd[4]), sal: dcStr(pd[11]), name: dcStr(pd[2]) };
   }
 
   const ledger = [];
@@ -290,7 +290,12 @@ export function buildLedger({ appointments, patients, doctors, scope, dateKey })
       time12: dcTo12(data[4]),
       time24: dcTo24(data[4]),
       patientId: pid,
-      patientName: patMap[pid] ? salutedName(patMap[pid].sal, dcStr(data[2])) : dcStr(data[2]),
+      // A booking saved with no name, or the form's "...": the registered name (Doctor_Schedule_Engine.gs).
+      patientName: (() => {
+        let nm = dcStr(data[2]);
+        if (/^[.\s\u2026]*$/.test(nm) && patMap[pid] && patMap[pid].name) nm = patMap[pid].name;
+        return patMap[pid] ? salutedName(patMap[pid].sal, nm) : nm;
+      })(),
       noSlot: !dcTo24(data[4]),
       age: patMap[pid] ? patMap[pid].age : '',
       sex: patMap[pid] ? patMap[pid].sex : '',
