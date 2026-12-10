@@ -11,6 +11,8 @@
 //   /lab/        lab report import page (phones and PCs without the extension)
 //   /api/lab/import  POST from the lab extension (extension/): a TN HMIS lab
 //                report's text → parsed rows, saved to Supabase on save:true
+//   /api/lab-read    POST a photo or PDF of an outside lab's report (the form's
+//                "Read photo") → its values, read by Gemini; the file is never kept
 //
 // Settings (Cloudflare → Workers → migweb → Settings → Variables and Secrets):
 //   APP_EXEC_URL         the Apps Script deployment's …/exec address (the
@@ -20,6 +22,8 @@
 //                        comma-separated. Empty = nobody.
 //   LAB_IMPORT_KEY       secret: the key the lab extension sends (X-Lab-Key).
 //                        Empty = /api/lab/import is off.
+//   GEMINI_API_KEY       secret: a paid-tier Gemini key for /api/lab-read. Empty = off.
+//   LAB_AI_MODEL         optional: the Gemini model (default gemini-2.5-flash-lite)
 //   EDGE_LEDGER          "off" sends the app's Daily Ledger to Apps Script too
 //   SUPABASE_URL, FIREBASE_PROJECT_ID   in wrangler.jsonc
 //
@@ -30,7 +34,8 @@
 import { verifyFirebaseToken } from './auth.js';
 import { ledgerQueries, buildLedger, doctorsFrom, staffFromUsers, resolveScope, dayKey, todayIST } from './ledger.js';
 import { parseLabReport } from './labparse.js';
-import { rpc as appRpc, shell, notSetUp, hasApp, migrationStatus, secure } from './app.js';
+import { rpc as appRpc, shell, notSetUp, hasApp, migrationStatus, secure, identity } from './app.js';
+import { labRead } from './labread.js';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -102,6 +107,24 @@ async function labImport(request, env) {
   return json({ success: true, saved: true, rows: saved, report });
 }
 
+// A photo or PDF of an outside report, read into values (src/labread.js). The
+// session is the app's own (the token the page holds), not a Google sign-in.
+async function labReadRoute(request, env, ctx) {
+  const sb = env.SUPABASE_SECRET_KEY ? (fn, p, raw) => rpc(env, fn, p, raw) : null;
+  const r = await labRead(request, env, {
+    who: (token) => identity(token, env, ctx, sb),
+    audit: async (who, d) => {
+      if (!sb) throw new Error('no Supabase: the read cannot be audited');
+      await sb('edge_log_read', {
+        actor: who.actor || { username: who.username, role: who.role, doctorId: who.doctorId },
+        what: 'LabReport', entityId: d.patientId,
+        details: { auditAction: 'LAB_REPORT_READ', endpoint: 'lab-read', values: d.values, source: d.source, kind: d.kind }
+      });
+    }
+  });
+  return json(r.body, r.status);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -117,6 +140,7 @@ export default {
                       edgeLedger: String(env.EDGE_LEDGER || '').toLowerCase() === 'off' ? 'off' : 'on', ms: Date.now() - t0 });
       }
       if (url.pathname === '/api/lab/import' && request.method === 'POST') return await labImport(request, env);
+      if (url.pathname === '/api/lab-read' && request.method === 'POST') return await labReadRoute(request, env, ctx);
       // A share before /lab/ was ever opened here (no service worker yet to take it).
       if (url.pathname === '/lab/share' && request.method === 'POST') return Response.redirect(url.origin + '/lab/?shared=0', 303);
       if (url.pathname === '/api/migration') return json(migrationStatus(env));   // TEMPORARY: the status badge's list
