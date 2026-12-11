@@ -17,6 +17,11 @@
 // ============================================================================
 
 export const RUNNER = new Set([
+  // Served by the Edge Function since MIGRATION PR #58 (served.json).
+  'womensPrintRx', 'womensGetRx', 'mcListClosedAntenatal', 'mcGetAntenatalVisit', 'listUnbookedRegistrations',
+  'getSupplierStatement', 'getSupplierOpenBills', 'getPharmacySlowMoving', 'getPharmacySalesRegister', 'getPharmacyDuplicates',
+  'getPaymentVoucher', 'getOPChargeSheet', 'getLastPrescriptionAny', 'getIPRecordDocumentHtml', 'getIPCasesheetForEdit',
+  'getDermContext', 'crescListDoctorsAdmin', 'crescGetStaffProfile', 'searchPatientsByMobile',
   // A staff sign-in (password, then the authenticator's code), for an account
   // Apps Script copied after its own sign-in (MIGRATION Edge_SignIn.gs); every
   // other sign-in the Edge Function leaves to Apps Script (409), as before.
