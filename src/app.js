@@ -213,6 +213,8 @@ export const FLUSH_AFTER = {
   // Reports from outside labs (IP Notes' investigations, lab results).
   saveExternalLabResult: ['External_Lab_Results', 'Investigation_Orders', 'LAB_ORDERS'],
   voidExternalLabResult: { sheets: ['External_Lab_Results', 'Investigation_Orders', 'LAB_ORDERS'], watch: true },
+  // The doctor's "Seen" on a report (Apps Script's; not a Supabase save yet): copied before it answers.
+  markLabReportSeen: ['External_Lab_Results'],
   // The IP case sheet and the discharge summary desk.
   saveIPCasesheet: { sheets: ['IP_CaseSheets_DB', 'IP_Timeline_DB', 'IP_Pharmacy_Queue', 'Clinical_Templates', 'IP_Admissions'], watch: true },
   amendIPCasesheet: { sheets: ['IP_CaseSheets_DB', 'IP_Timeline_DB', 'IP_Pharmacy_Queue'], watch: true },

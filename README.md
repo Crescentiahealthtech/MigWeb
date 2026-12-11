@@ -206,6 +206,7 @@ Cloudflare → **Workers & Pages** → **migweb** → **Settings** →
 | `APP_EXEC_URL`        | Secret | the Apps Script deployment's address, `https://script.google.com/macros/s/…/exec` — the same one the Worker behind your clinic address uses (its Variables and Secrets), or Apps Script → Deploy → Manage deployments |
 | `SUPABASE_SECRET_KEY` | Secret | the same `sb_secret_…` key Apps Script uses (Supabase → Project Settings → API Keys); the Edge Function `cresrx-reads` accepts calls carrying it |
 | `ALLOWED_EMAILS`      | Secret | for `/ledger/` only: Google accounts allowed in, comma-separated       |
+| `GEMINI_API_KEY`      | Secret | optional: a **paid-tier** Gemini key for the lab report photo reader (`/api/lab-read`; paid keys are not used for training). Empty = the reader is off and the form says so. `LAB_AI_MODEL` (plain variable) overrides the model, default `gemini-2.5-flash-lite` |
 
 Never put these in a file in this repo. (`SUPABASE_URL`, `SUPABASE_REGION`
 and `FIREBASE_PROJECT_ID` are in `wrangler.jsonc`; `keep_vars` stops a deploy
@@ -258,6 +259,7 @@ npm test
 - `src/patients.js` — the patient register, demographics, timeline
 - `src/signin.js` — permissions, the doctor picker, a patient's profile, booking slots and weekly hours
 - `src/snapshots.js` — stored answers (Command Center), and switched-off cards taken out
+- `src/labread.js` — `/api/lab-read`: a photo or PDF of an outside lab's report read into values by Gemini; the file is never kept (see below)
 - `src/runner.js` — the reads and saves the Edge Function makes with the app's own code (Day 3, Phase W), and what every page asks with no session (the page, bundles, build check, notice, letterhead)
 - `public/ledger/index.html` — the page
 - `public/vendor/firebase-10.7.1/` — Firebase sign-in SDK, served from here
@@ -291,3 +293,27 @@ in `extension/vendor/`); the Worker parses it (`src/labparse.js`) and stores
 one row per test, keyed by Order No + panel + test, so saving a report again
 updates it rather than duplicating it. Abnormal (`*`) values are flagged and
 rejected tests go to `lab_orders`.
+
+## Lab report photo reader (`/api/lab-read`)
+
+In the outside-lab form (`External_Lab_Entry.html` in the MIGRATION repo) the
+**Read photo (AI)** button sends a photo or PDF of a paper report here. The Worker
+checks the session (`identity()`, the same one every other call uses) and that the
+person may enter outside reports (`emr.write`, `ward.write` or `lab.result`), asks
+Gemini for the values as JSON, and returns them; the form matches them to the lab
+catalogue and fills its table, marked to be checked. Nothing is saved until the
+person presses Save.
+
+- **The file is never kept.** It goes browser → Worker → Gemini; it is not stored,
+  logged or echoed back. The Worker logs counts only (`rows`, tokens, ms) and
+  writes one audit entry (`LAB_REPORT_READ`: who, patient, number of values; no
+  image) *before* it answers; no audit entry, no answer.
+- Limits: 6 MB, JPEG/PNG/WebP/PDF, 30 reads per person per hour per Worker
+  instance (an in-memory count, so a floor rather than an exact cap), 25 s to Gemini
+  with one retry on 503. A 429/503/timeout or no key gives "Could not read
+  automatically" and the form is as it was.
+- CPU: the file is base64-encoded in the Worker. A phone photo shrunk by the form
+  (about 300 KB) is far inside the free plan's 10 ms; a multi-page PDF may not be, and
+  needs the paid plan.
+- Set `GEMINI_API_KEY` with `npx wrangler secret put GEMINI_API_KEY`. Tests:
+  `test/labread.test.mjs`. More: MIGRATION `docs/LAB_REPORT_READER.md`.
