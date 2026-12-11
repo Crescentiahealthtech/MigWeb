@@ -17,6 +17,10 @@
 // ============================================================================
 
 export const RUNNER = new Set([
+  // A staff sign-in (password, then the authenticator's code), for an account
+  // Apps Script copied after its own sign-in (MIGRATION Edge_SignIn.gs); every
+  // other sign-in the Edge Function leaves to Apps Script (409), as before.
+  'verifyLogin', 'verifyMFA',
   // Registration: is this patient already on file (Patient_Match.gs)
   'searchPatientMatches',
   // The last prescription, printed from a scan or the history panel (EMR_MasterTimeline_Logic.gs)
